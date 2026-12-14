@@ -2,6 +2,7 @@ use relative_path::RelativePath;
 use relative_path::RelativePathBuf;
 use rnix::ast;
 use rnix::ast::AstToken;
+use rnix::ast::HasEntry;
 use rowan::ast::AstNode;
 use std::collections::BTreeMap;
 use std::fs;
@@ -28,7 +29,11 @@ pub fn check_files(
             check_invalid_escapes(relative_path, nix_file)?,
             check_optional_list_parameters(relative_path, nix_file)?,
         ]);
-        Ok(result.map(|()| ratchet::File {}))
+        let explicit_phases = match find_explicit_phases(relative_path, nix_file) {
+            Some(location) => ratchet::RatchetState::Loose(location),
+            None => ratchet::RatchetState::Tight,
+        };
+        Ok(result.map(|()| ratchet::File { explicit_phases }))
     })
 }
 
@@ -209,6 +214,53 @@ fn check_optional_list_parameters(
     } else {
         Ok(Failure(problems))
     }
+}
+
+/// Finds the first attribute set in the file that sets `phases`, either via `phases = ...;` or
+/// `inherit phases;`. `let` bindings named `phases` are ignored, since they don't end up as
+/// derivation attributes.
+fn find_explicit_phases(
+    relative_path: &RelativePath,
+    nix_file: &NixFile,
+) -> Option<location::Location> {
+    let attr_is_phases = |attr: &ast::Attr| match attr {
+        ast::Attr::Ident(ident) => ident.syntax().text() == "phases",
+        ast::Attr::Str(str) => matches!(
+            str.normalized_parts().as_slice(),
+            [ast::InterpolPart::Literal(literal)] if literal == "phases"
+        ),
+        ast::Attr::Dynamic(_) => false,
+    };
+
+    let index: usize = nix_file
+        .syntax_root
+        .syntax()
+        .descendants()
+        .filter_map(ast::AttrSet::cast)
+        .find_map(|attr_set| {
+            let assigned = attr_set.attrpath_values().find_map(|attrpath_value| {
+                let mut attrs = attrpath_value.attrpath()?.attrs();
+                let attr = attrs.next()?;
+                (attrs.next().is_none() && attr_is_phases(&attr)).then_some(attr)
+            });
+            let inherited = || {
+                attr_set
+                    .inherits()
+                    .flat_map(|inherit| inherit.attrs())
+                    .find(attr_is_phases)
+            };
+            assigned.or_else(inherited)
+        })?
+        .syntax()
+        .text_range()
+        .start()
+        .into();
+
+    Some(location::Location::new(
+        relative_path,
+        nix_file.line_index.line(index),
+        nix_file.line_index.column(index),
+    ))
 }
 
 /// The syntactic forms of `optional` covered by the upstream check.

@@ -99,3 +99,6 @@ The current ratchets are:
   - Once a top-level package evaluates with `strictDeps = true`, it also can't regress to `false`.
 - New top-level packages must evaluate with `__structuredAttrs = true`.
   - Once a top-level package evaluates with `__structuredAttrs = true`, it also can't regress to `false`.
+- New Nix files must not set `phases` explicitly (via `phases = ...;` or `inherit phases;` in an attribute set).
+  This silently skips `fixupPhase` and phases added by setup hooks; use `dontUnpack`, `dontBuild`, etc. instead.
+  - Once a Nix file doesn't set `phases`, it also can't start setting it again.

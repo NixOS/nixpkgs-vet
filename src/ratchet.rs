@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 
 use relative_path::RelativePathBuf;
 
+use crate::location::Location;
 use crate::nix_file::CallPackageArgumentInfo;
-use crate::problem::{Problem, npv_160, npv_162, npv_164, npv_165, npv_166, npv_167};
+use crate::problem::{Problem, npv_160, npv_162, npv_164, npv_165, npv_166, npv_167, npv_172};
 use crate::validation::{self, Validation, Validation::Success};
 
 /// The ratchet value for the entirety of Nixpkgs.
@@ -72,16 +73,20 @@ impl Package {
     }
 }
 
-pub struct File {}
+/// The ratchet value for a single Nix file
+pub struct File {
+    /// The ratchet value for the check against setting `phases` explicitly.
+    pub explicit_phases: RatchetState<ExplicitPhases>,
+}
 
 impl File {
-    /// Validates the ratchet checks for a top-level package
-    pub fn compare(
-        _name: &RelativePath,
-        _optional_from: Option<&Self>,
-        _to: &Self,
-    ) -> Validation<()> {
-        Success(())
+    /// Validates the ratchet checks for a Nix file
+    pub fn compare(name: &RelativePath, optional_from: Option<&Self>, to: &Self) -> Validation<()> {
+        RatchetState::<ExplicitPhases>::compare(
+            name.as_str(),
+            optional_from.map(|x| &x.explicit_phases),
+            &to.explicit_phases,
+        )
     }
 }
 
@@ -212,5 +217,22 @@ impl EnabledAttributeProblem for StructuredAttrsProblem {
 
     fn regressed_problem(name: &str, file: RelativePathBuf) -> Problem {
         npv_167::TopLevelPackageDisabledStructuredAttrs::new(name, file).into()
+    }
+}
+
+/// The ratchet value of a Nix file for the check against setting `phases` explicitly.
+///
+/// Setting `phases = [ ... ]` silently skips phases that weren't listed, most notably
+/// `fixupPhase`, as well as phases that setup hooks add via e.g. `preConfigurePhases`.
+/// New files must not set `phases`, and files that don't set it must not start doing so.
+/// Files that already set `phases` are grandfathered in.
+pub enum ExplicitPhases {}
+
+impl ToProblem for ExplicitPhases {
+    /// The location of the first `phases` attribute in the file.
+    type ToContext = Location;
+
+    fn to_problem(_name: &str, _optional_from: Option<()>, location: &Self::ToContext) -> Problem {
+        npv_172::NixFileSetsExplicitPhases::new(location.clone()).into()
     }
 }

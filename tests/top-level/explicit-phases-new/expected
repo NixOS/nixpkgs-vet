@@ -1,0 +1,17 @@
+- assign.nix: line 4, column 3 sets `phases` explicitly.
+  This silently skips phases such as `fixupPhase` and those added by setup hooks.
+  Use `dontUnpack`, `dontConfigure`, `dontBuild`, etc. to skip individual phases instead.
+ (https://github.com/NixOS/nixpkgs-vet/wiki/NPV-172)
+- inherit.nix: line 4, column 11 sets `phases` explicitly.
+  This silently skips phases such as `fixupPhase` and those added by setup hooks.
+  Use `dontUnpack`, `dontConfigure`, `dontBuild`, etc. to skip individual phases instead.
+ (https://github.com/NixOS/nixpkgs-vet/wiki/NPV-172)
+- override.nix: line 3, column 3 sets `phases` explicitly.
+  This silently skips phases such as `fixupPhase` and those added by setup hooks.
+  Use `dontUnpack`, `dontConfigure`, `dontBuild`, etc. to skip individual phases instead.
+ (https://github.com/NixOS/nixpkgs-vet/wiki/NPV-172)
+- string.nix: line 4, column 3 sets `phases` explicitly.
+  This silently skips phases such as `fixupPhase` and those added by setup hooks.
+  Use `dontUnpack`, `dontConfigure`, `dontBuild`, etc. to skip individual phases instead.
+ (https://github.com/NixOS/nixpkgs-vet/wiki/NPV-172)
+This PR introduces additional instances of discouraged patterns as listed above. Please fix them before merging.
